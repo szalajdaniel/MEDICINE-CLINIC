@@ -1,5 +1,5 @@
 package model;
-
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
@@ -8,6 +8,7 @@ public class Appointment {
     private String doctorId;
     private String patientPesel;
     private LocalDateTime dateTime;
+    @JsonProperty("isCancelled")
     private boolean isCancelled;
 
     public Appointment() {
