@@ -1,6 +1,4 @@
 package org.example;
-
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -9,11 +7,12 @@ import exception.PatientAlreadyExistsException;
 import model.Appointment;
 import model.Doctor;
 import model.Patient;
+import repository.AppointmentRepository;
+import repository.DoctorRepository;
+import repository.PatientRepository;
 import service.ClinicService;
-
-import java.io.File;
-import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
@@ -28,55 +27,18 @@ public class App {
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
         mapper.enable(SerializationFeature.INDENT_OUTPUT);
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
-        List<Doctor> doctors = new ArrayList<>();
-        List<Patient> patients = new ArrayList<>();
-        List<Appointment> appointments = new ArrayList<>();
+        DoctorRepository doctorRepository = new DoctorRepository(DOCTORS_FILE, mapper);
+        PatientRepository patientRepository = new PatientRepository(PATIENTS_FILE, mapper);
+        AppointmentRepository appointmentRepository = new AppointmentRepository(APPOINTMENTS_FILE, mapper);
+
+        ClinicService clinicService = new ClinicService(doctorRepository, patientRepository, appointmentRepository);
 
         Scanner scanner = new Scanner(System.in);
         boolean isRunning = true;
 
-
-        try {
-            File docFile = new File(DOCTORS_FILE);
-            if (docFile.exists()) {
-                doctors = mapper.readValue(docFile, new TypeReference<>() {
-                });
-                System.out.println("Załadowano " + doctors.size() + " lekarzy.");
-            } else {
-                System.err.println("Nie znaleziono pliku " + DOCTORS_FILE + " w folderze głównym!");
-            }
-        } catch (IOException e) {
-            System.err.println("Problem z plikiem lekarzy: " + e.getMessage());
-        }
-
-        try {
-            File patFile = new File(PATIENTS_FILE);
-            if (patFile.exists()) {
-                patients = mapper.readValue(patFile, new TypeReference<>() {
-                });
-                System.out.println("Załadowano " + patients.size() + " pacjentów.");
-            } else {
-                System.err.println("Nie znaleziono pliku " + PATIENTS_FILE + " w folderze głównym!");
-            }
-        } catch (IOException e) {
-            System.err.println("Problem z plikiem pacjentów: " + e.getMessage());
-        }
-
-        try {
-            File appFile = new File(APPOINTMENTS_FILE);
-            if (appFile.exists()) {
-                appointments = mapper.readValue(appFile, new TypeReference<>() {
-                });
-                System.out.println("Załadowano " + appointments.size() + " wizyt.");
-            } else {
-                System.err.println("Nie znaleziono pliku " + APPOINTMENTS_FILE + " w folderze głównym!");
-            }
-        } catch (IOException e) {
-            System.err.println("Problem z plikiem wizyt: " + e.getMessage());
-        }
-
-        ClinicService clinicService = new ClinicService(doctors, patients, appointments);
+        System.out.println("[OK] Aplikacja wystartowała. Dane załadowane przez Repozytoria.");
 
         while (isRunning) {
             System.out.println("\n=== SYSTEM ZARZĄDZANIA KLINIKĄ ===");
@@ -84,11 +46,8 @@ public class App {
             System.out.println("2. Znajdź lekarza po ID");
             System.out.println("3. Umów wizytę");
             System.out.println("4. Odwołaj wizytę");
-            System.out.println("5. Historia wizyt pacjenta");
-            System.out.println("6. 3 najdroższych lekarzy");
-            System.out.println("7. Katalog lekarzy (grupowanie po specjalizacji)");
-            System.out.println("8. Oblicz przychody lekarza");
-            System.out.println("0. Wyjście (Zapisz dane)");
+            System.out.println("5. Harmonogram Lekarzy");
+            System.out.println("0. Wyjście");
             System.out.print("Wybór: ");
 
             String choice = scanner.nextLine();
@@ -149,49 +108,15 @@ public class App {
                     break;
 
                 case "5":
-                    System.out.print("Podaj PESEL pacjenta: ");
-                    String historyPesel = scanner.nextLine();
-                    List<Appointment> history = clinicService.getNoCancelPatientAppointments(historyPesel);
-                    if (history.isEmpty()) {
-                        System.out.println("Brak wizyt dla tego pacjenta.");
-                    } else {
-                        history.forEach(System.out::println);
-                    }
-                    break;
-
-                case "6":
-                    System.out.println("Najdrożsi lekarze: " + clinicService.getTop3MostExpensiveDoctors());
-                    break;
-
-                case "7":
-                    Map<String, List<Doctor>> catalog = clinicService.groupDoctorsBySpecialty();
-                    catalog.forEach((specialty, docs) -> {
-                        System.out.println("--- " + specialty.toUpperCase() + " ---");
-                        docs.forEach(d -> System.out.println(" * " + d.getFullName() + " (Cena: " + d.getVisitPrice() + ")"));
+                    System.out.println("\n--- HARMONOGRAM WIZYT ---");
+                    clinicService.getDoctorAppointmentsSchedule().forEach((dId, appointments) -> {
+                        System.out.println("Lekarz " + dId + ":");
+                        appointments.forEach(a -> System.out.println(" - " + a.getDateTime().format(formatter) + " (Pacjent: " + a.getPatientPesel() + ")"));
                     });
                     break;
 
-                case "8":
-                    System.out.print("Podaj ID lekarza: ");
-                    String earnDocId = scanner.nextLine();
-                    try {
-                        double earnings = clinicService.calculateDoctorEarnings(earnDocId);
-                        System.out.println("Potencjalny przychód lekarza: " + earnings + " PLN");
-                    } catch (IllegalArgumentException e) {
-                        System.err.println(e.getMessage());
-                    }
-                    break;
-
                 case "0":
-                    System.out.println("Zapisywanie danych do plików...");
-                    try {
-                        mapper.writeValue(new File(DOCTORS_FILE), clinicService.getDoctors());
-                        mapper.writeValue(new File(PATIENTS_FILE), clinicService.getPatients());
-                        mapper.writeValue(new File(APPOINTMENTS_FILE), clinicService.getAppointments());
-                        System.out.println("Dane zapisane. Do widzenia!");
-                    } catch (IOException e) {
-                        System.err.println("Błąd podczas zapisu: " + e.getMessage());
-                    }
+                    System.out.println("Zamykanie aplikacji. Pliki są zapisywane automatycznie w tle.");
                     isRunning = false;
                     break;
 

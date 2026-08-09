@@ -3,7 +3,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
-public class Appointment {
+public class Appointment implements Comparable<Appointment> {
     private String appointmentId;
     private String doctorId;
     private String patientPesel;
@@ -11,8 +11,7 @@ public class Appointment {
     @JsonProperty("isCancelled")
     private boolean isCancelled;
 
-    public Appointment() {
-    }
+    public Appointment() {}
 
     public Appointment(String appointmentId, String doctorId, String patientPesel, LocalDateTime dateTime, boolean isCancelled) {
         this.appointmentId = appointmentId;
@@ -20,6 +19,10 @@ public class Appointment {
         this.patientPesel = patientPesel;
         this.dateTime = dateTime;
         this.isCancelled = isCancelled;
+    }
+    @Override
+    public int compareTo(Appointment other) {
+        return this.dateTime.compareTo(other.dateTime);
     }
 
     public String getAppointmentId() {
